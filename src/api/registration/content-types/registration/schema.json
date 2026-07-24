@@ -1,0 +1,90 @@
+{
+  "kind": "collectionType",
+  "collectionName": "registrations",
+  "info": {
+    "singularName": "registration",
+    "pluralName": "registrations",
+    "displayName": "Registration"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "name": {
+      "type": "string",
+      "required": true
+    },
+    "email": {
+      "type": "email",
+      "required": true
+    },
+    "phone": {
+      "type": "string",
+      "required": true
+    },
+    "institution": {
+      "type": "string"
+    },
+    "city": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string"
+    },
+    "iap_number": {
+      "type": "string"
+    },
+    "medical_council_number": {
+      "type": "string"
+    },
+    "designation": {
+      "type": "enumeration",
+      "enum": ["Member", "Non-Member", "Workshop Delegate"]
+    },
+    "tier_key": {
+      "type": "enumeration",
+      "enum": [
+        "conference",
+        "workshops",
+        "accompanying",
+        "international",
+        "international-accompanying"
+      ],
+      "required": true
+    },
+    "membership": {
+      "type": "enumeration",
+      "enum": ["member", "non-member"]
+    },
+    "workshops": {
+      "type": "json"
+    },
+    "amount_label": {
+      "type": "string"
+    },
+    "amount": {
+      "type": "integer"
+    },
+    "currency": {
+      "type": "string"
+    },
+    "razorpay_order_id": {
+      "type": "string"
+    },
+    "razorpay_payment_id": {
+      "type": "string"
+    },
+    "razorpay_signature": {
+      "type": "string"
+    },
+    "payment_status": {
+      "type": "enumeration",
+      "enum": ["pending", "paid", "failed", "cancelled"],
+      "default": "pending"
+    },
+    "payment_details": {
+      "type": "json"
+    }
+  }
+}

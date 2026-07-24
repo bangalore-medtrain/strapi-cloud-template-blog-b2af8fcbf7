@@ -1,0 +1,25 @@
+{
+  "kind": "collectionType",
+  "collectionName": "headerlogos",
+  "info": {
+    "singularName": "headerlogo",
+    "pluralName": "headerlogos",
+    "displayName": "headerlogo"
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "Headerlogo": {
+      "type": "media",
+      "multiple": false,
+      "allowedTypes": [
+        "images",
+        "files",
+        "videos",
+        "audios"
+      ]
+    }
+  }
+}

@@ -1,20 +1,23 @@
-// import type { Core } from '@strapi/strapi';
+import type { Core } from "@strapi/strapi";
+import { seedPricingIfEmpty } from "./config/pricing";
 
 export default {
   /**
    * An asynchronous register function that runs before
    * your application is initialized.
-   *
-   * This gives you an opportunity to extend code.
    */
   register(/* { strapi }: { strapi: Core.Strapi } */) {},
 
   /**
-   * An asynchronous bootstrap function that runs before
-   * your application gets started.
-   *
-   * This gives you an opportunity to set up your data model,
-   * run jobs, or perform some special logic.
+   * Seed CMS pricing rows once if empty so checkout works out of the box.
+   * Edit amounts anytime in Content Manager → Registration Pricing.
    */
-  bootstrap(/* { strapi }: { strapi: Core.Strapi } */) {},
+  async bootstrap({ strapi }: { strapi: Core.Strapi }) {
+    try {
+      await seedPricingIfEmpty(strapi);
+    } catch (error) {
+      strapi.log.error("[payment][pricing.seed] failed");
+      strapi.log.error(error);
+    }
+  },
 };

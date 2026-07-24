@@ -1,0 +1,25 @@
+{
+  "kind": "collectionType",
+  "collectionName": "workshop_options",
+  "info": {
+    "singularName": "workshop-option",
+    "pluralName": "workshop-options",
+    "displayName": "Workshop Option",
+    "description": "Selectable workshops for registration checkout"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "name": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    },
+    "active": {
+      "type": "boolean",
+      "default": true
+    }
+  }
+}

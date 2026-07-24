@@ -1,0 +1,57 @@
+{
+  "kind": "collectionType",
+  "collectionName": "registration_pricings",
+  "info": {
+    "singularName": "registration-pricing",
+    "pluralName": "registration-pricings",
+    "displayName": "Registration Pricing",
+    "description": "Editable registration tier prices (amounts in ₹ or $, not paise/cents)"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "tier_key": {
+      "type": "enumeration",
+      "enum": [
+        "conference",
+        "workshops",
+        "accompanying",
+        "international",
+        "international-accompanying"
+      ],
+      "required": true,
+      "unique": true
+    },
+    "title": {
+      "type": "string"
+    },
+    "currency": {
+      "type": "enumeration",
+      "enum": ["INR", "USD"],
+      "required": true,
+      "default": "INR"
+    },
+    "member_amount": {
+      "type": "decimal",
+      "required": false
+    },
+    "non_member_amount": {
+      "type": "decimal",
+      "required": false
+    },
+    "per_workshop": {
+      "type": "boolean",
+      "default": false
+    },
+    "workshop_unit_amount": {
+      "type": "decimal",
+      "required": false
+    },
+    "active": {
+      "type": "boolean",
+      "default": true
+    }
+  }
+}
