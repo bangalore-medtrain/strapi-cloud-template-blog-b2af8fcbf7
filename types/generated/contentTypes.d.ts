@@ -470,6 +470,63 @@ export interface ApiAboutAbout extends Struct.SingleTypeSchema {
   };
 }
 
+export interface ApiAbstractSubmissionAbstractSubmission
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'abstract_submissions';
+  info: {
+    description: 'Conference abstract submissions from the website form';
+    displayName: 'Abstract Submission';
+    pluralName: 'abstract-submissions';
+    singularName: 'abstract-submission';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    author_name: Schema.Attribute.String & Schema.Attribute.Required;
+    category: Schema.Attribute.Enumeration<
+      [
+        'Pediatric Asthma',
+        'Food Allergy',
+        'Drug Allergy',
+        'Allergic Rhinitis',
+        'Atopic Dermatitis',
+        'Urticaria & Angioedema',
+        'Primary Immunodeficiency Disorders',
+        'Anaphylaxis',
+        'Immunotherapy',
+        'Others',
+      ]
+    > &
+      Schema.Attribute.Required;
+    co_authors: Schema.Attribute.Text;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    email: Schema.Attribute.Email & Schema.Attribute.Required;
+    file: Schema.Attribute.Media<'files'> & Schema.Attribute.Required;
+    institution: Schema.Attribute.String & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::abstract-submission.abstract-submission'
+    > &
+      Schema.Attribute.Private;
+    phone: Schema.Attribute.String & Schema.Attribute.Required;
+    publishedAt: Schema.Attribute.DateTime;
+    review_status: Schema.Attribute.Enumeration<
+      ['pending', 'under_review', 'accepted', 'rejected']
+    > &
+      Schema.Attribute.DefaultTo<'pending'>;
+    title: Schema.Attribute.String & Schema.Attribute.Required;
+    type: Schema.Attribute.Enumeration<['Oral', 'Poster']> &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiArticleArticle extends Struct.CollectionTypeSchema {
   collectionName: 'articles';
   info: {
@@ -1292,6 +1349,7 @@ declare module '@strapi/strapi' {
       'admin::transfer-token-permission': AdminTransferTokenPermission;
       'admin::user': AdminUser;
       'api::about.about': ApiAboutAbout;
+      'api::abstract-submission.abstract-submission': ApiAbstractSubmissionAbstractSubmission;
       'api::article.article': ApiArticleArticle;
       'api::author.author': ApiAuthorAuthor;
       'api::category.category': ApiCategoryCategory;

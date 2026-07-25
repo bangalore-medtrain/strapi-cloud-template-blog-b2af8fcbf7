@@ -1,0 +1,71 @@
+{
+  "kind": "collectionType",
+  "collectionName": "abstract_submissions",
+  "info": {
+    "singularName": "abstract-submission",
+    "pluralName": "abstract-submissions",
+    "displayName": "Abstract Submission",
+    "description": "Conference abstract submissions from the website form"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "author_name": {
+      "type": "string",
+      "required": true
+    },
+    "email": {
+      "type": "email",
+      "required": true
+    },
+    "phone": {
+      "type": "string",
+      "required": true
+    },
+    "institution": {
+      "type": "string",
+      "required": true
+    },
+    "co_authors": {
+      "type": "text"
+    },
+    "title": {
+      "type": "string",
+      "required": true
+    },
+    "category": {
+      "type": "enumeration",
+      "enum": [
+        "Pediatric Asthma",
+        "Food Allergy",
+        "Drug Allergy",
+        "Allergic Rhinitis",
+        "Atopic Dermatitis",
+        "Urticaria & Angioedema",
+        "Primary Immunodeficiency Disorders",
+        "Anaphylaxis",
+        "Immunotherapy",
+        "Others"
+      ],
+      "required": true
+    },
+    "type": {
+      "type": "enumeration",
+      "enum": ["Oral", "Poster"],
+      "required": true
+    },
+    "file": {
+      "type": "media",
+      "multiple": false,
+      "required": true,
+      "allowedTypes": ["files"]
+    },
+    "review_status": {
+      "type": "enumeration",
+      "enum": ["pending", "under_review", "accepted", "rejected"],
+      "default": "pending"
+    }
+  }
+}

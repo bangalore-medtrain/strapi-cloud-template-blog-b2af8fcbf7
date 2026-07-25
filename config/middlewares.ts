@@ -12,6 +12,10 @@ const config: Core.Config.Middlewares = [
     config: {
       // Preserve raw body for Razorpay webhook signature verification
       includeUnparsed: true,
+      // Abstract PDF/DOC uploads (UI max 10MB)
+      formidable: {
+        maxFileSize: 10 * 1024 * 1024,
+      },
     },
   },
   'strapi::session',
