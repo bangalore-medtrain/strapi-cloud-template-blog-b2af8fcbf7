@@ -5,28 +5,31 @@ import {
 } from "razorpay/dist/utils/razorpay-utils";
 
 let client: Razorpay | null = null;
+let cachedKeyId: string | null = null;
+
+function requireEnv(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(`${name} must be set`);
+  }
+  return value;
+}
 
 export function getRazorpayClient(): Razorpay {
-  const key_id = process.env.RAZORPAY_KEY_ID;
-  const key_secret = process.env.RAZORPAY_KEY_SECRET;
+  const key_id = requireEnv("RAZORPAY_KEY_ID");
+  const key_secret = requireEnv("RAZORPAY_KEY_SECRET");
 
-  if (!key_id || !key_secret) {
-    throw new Error("RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be set");
-  }
-
-  if (!client) {
+  // Recreate client if keys changed (e.g. test → live after env update/restart)
+  if (!client || cachedKeyId !== key_id) {
     client = new Razorpay({ key_id, key_secret });
+    cachedKeyId = key_id;
   }
 
   return client;
 }
 
 export function getRazorpayKeyId(): string {
-  const key_id = process.env.RAZORPAY_KEY_ID;
-  if (!key_id) {
-    throw new Error("RAZORPAY_KEY_ID must be set");
-  }
-  return key_id;
+  return requireEnv("RAZORPAY_KEY_ID");
 }
 
 export function verifyPaymentSignature(input: {
@@ -34,10 +37,7 @@ export function verifyPaymentSignature(input: {
   razorpay_payment_id: string;
   razorpay_signature: string;
 }): boolean {
-  const secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!secret) {
-    throw new Error("RAZORPAY_KEY_SECRET must be set");
-  }
+  const secret = requireEnv("RAZORPAY_KEY_SECRET");
 
   return validatePaymentVerification(
     {
@@ -53,10 +53,6 @@ export function verifyWebhookSignature(
   rawBody: string,
   signature: string
 ): boolean {
-  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  if (!secret) {
-    throw new Error("RAZORPAY_WEBHOOK_SECRET must be set");
-  }
-
+  const secret = requireEnv("RAZORPAY_WEBHOOK_SECRET");
   return validateWebhookSignature(rawBody, signature, secret);
 }

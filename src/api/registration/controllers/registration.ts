@@ -3,7 +3,11 @@
  */
 
 import { factories } from "@strapi/strapi";
-import { paymentError, paymentLog } from "../../../utils/payment-logger";
+import {
+  describeError,
+  paymentError,
+  paymentLog,
+} from "../../../utils/payment-logger";
 
 const UNPARSED_BODY = Symbol.for("unparsedBody");
 
@@ -29,8 +33,7 @@ export default factories.createCoreController(
         ctx.status = 400;
         ctx.body = {
           success: false,
-          message:
-            error instanceof Error ? error.message : "Checkout failed",
+          message: describeError(error) || "Checkout failed",
         };
       }
     },
@@ -54,10 +57,7 @@ export default factories.createCoreController(
         ctx.status = 400;
         ctx.body = {
           success: false,
-          message:
-            error instanceof Error
-              ? error.message
-              : "Payment verification failed",
+          message: describeError(error) || "Payment verification failed",
         };
       }
     },
@@ -90,8 +90,7 @@ export default factories.createCoreController(
         ctx.status = 400;
         ctx.body = {
           success: false,
-          message:
-            error instanceof Error ? error.message : "Webhook handling failed",
+          message: describeError(error) || "Webhook handling failed",
         };
       }
     },

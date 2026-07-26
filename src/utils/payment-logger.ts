@@ -47,17 +47,56 @@ export function paymentLog(
   }
 }
 
+/**
+ * Razorpay rejects with plain objects such as
+ * `{ statusCode, error: { code, description, reason, field } }`,
+ * so `String(error)` would only yield "[object Object]".
+ */
+export function describeError(error: unknown): string {
+  if (error instanceof Error) return error.message;
+
+  if (error && typeof error === "object") {
+    const candidate = error as {
+      statusCode?: number;
+      message?: string;
+      description?: string;
+      error?: {
+        code?: string;
+        description?: string;
+        reason?: string;
+        field?: string;
+      };
+    };
+
+    const inner = candidate.error;
+    const parts = [
+      inner?.description ?? candidate.description ?? candidate.message,
+      inner?.code,
+      inner?.field ? `field=${inner.field}` : undefined,
+      candidate.statusCode ? `status=${candidate.statusCode}` : undefined,
+    ].filter(Boolean);
+
+    if (parts.length > 0) return parts.join(" | ");
+
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return "Unserializable error";
+    }
+  }
+
+  return String(error);
+}
+
 export function paymentError(
   strapi: StrapiLike,
   step: string,
   error: unknown,
   data?: Record<string, unknown>
 ) {
-  const errMessage =
-    error instanceof Error ? error.message : String(error);
   paymentLog(strapi, "error", step, {
     ...data,
-    error: errMessage,
+    error: describeError(error),
   });
   if (error instanceof Error && error.stack) {
     strapi.log.error(error);
