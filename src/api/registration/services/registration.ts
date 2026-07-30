@@ -45,8 +45,9 @@ export interface CheckoutPayload {
   designation?: string;
   tier_key?: string;
   membership?: string;
-  workshops?: string[];
+  workshops?: string[] | string;
   amount_label?: string;
+  dob?: string;
 }
 
 export interface VerifyPaymentPayload {
@@ -55,11 +56,91 @@ export interface VerifyPaymentPayload {
   razorpay_signature?: string;
 }
 
+const SENIOR_PROOF_MAX_BYTES = 5 * 1024 * 1024;
+const SENIOR_PROOF_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png"];
+const SENIOR_PROOF_MIME_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+];
+
 function assertString(value: unknown, field: string): string {
   if (typeof value !== "string" || value.trim() === "") {
     throw new Error(`${field} is required`);
   }
   return value.trim();
+}
+
+function parseWorkshops(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((item): item is string => typeof item === "string");
+  }
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed.filter((item): item is string => typeof item === "string");
+      }
+    } catch {
+      // Comma-separated fallback from multipart forms
+      return value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
+function parseDob(value: unknown): string {
+  const raw = assertString(value, "dob");
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) {
+    throw new Error("dob must be a valid date in YYYY-MM-DD format");
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error("dob must be a valid date in YYYY-MM-DD format");
+  }
+
+  if (date.getTime() > Date.now()) {
+    throw new Error("dob cannot be in the future");
+  }
+
+  return raw;
+}
+
+function calculateAge(dobIso: string): number {
+  const [year, month, day] = dobIso.split("-").map(Number);
+  const today = new Date();
+  let age = today.getFullYear() - year;
+  const monthDiff = today.getMonth() + 1 - month;
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < day)) {
+    age -= 1;
+  }
+  return age;
+}
+
+function getExtension(filename: string): string {
+  const idx = filename.lastIndexOf(".");
+  return idx >= 0 ? filename.slice(idx).toLowerCase() : "";
+}
+
+function normalizeUploadFile(file: unknown) {
+  if (!file) return null;
+  if (Array.isArray(file)) return file[0] ?? null;
+  return file;
 }
 
 export default factories.createCoreService(UID, ({ strapi }) => ({
@@ -91,24 +172,84 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
             ? "Non-Member"
             : "Member";
 
-    const workshops = Array.isArray(payload.workshops) ? payload.workshops : [];
+    const workshops = parseWorkshops(payload.workshops);
+    const dob =
+      payload.dob != null && String(payload.dob).trim() !== ""
+        ? parseDob(payload.dob)
+        : undefined;
 
     return {
       name,
       email,
       phone,
-      institution: payload.institution?.trim() || undefined,
-      city: payload.city?.trim() || undefined,
-      state: payload.state?.trim() || undefined,
-      iap_number: payload.iap_number?.trim() || undefined,
-      medical_council_number: payload.medical_council_number?.trim() || undefined,
+      institution:
+        typeof payload.institution === "string"
+          ? payload.institution.trim() || undefined
+          : undefined,
+      city:
+        typeof payload.city === "string"
+          ? payload.city.trim() || undefined
+          : undefined,
+      state:
+        typeof payload.state === "string"
+          ? payload.state.trim() || undefined
+          : undefined,
+      iap_number:
+        typeof payload.iap_number === "string"
+          ? payload.iap_number.trim() || undefined
+          : undefined,
+      medical_council_number:
+        typeof payload.medical_council_number === "string"
+          ? payload.medical_council_number.trim() || undefined
+          : undefined,
       designation,
       tier_key,
       membership,
       workshops,
+      dob,
       // Client label is display-only; pricing is recalculated server-side
-      client_amount_label: payload.amount_label,
+      client_amount_label:
+        typeof payload.amount_label === "string"
+          ? payload.amount_label
+          : undefined,
     };
+  },
+
+  validateSeniorProofFile(file: {
+    name?: string;
+    originalFilename?: string;
+    type?: string;
+    mime?: string;
+    size?: number;
+  }) {
+    if (!file) {
+      throw new Error("senior_proof file is required");
+    }
+
+    const filename = file.name || file.originalFilename || "";
+    const mime = file.type || file.mime || "";
+    const size = file.size ?? 0;
+
+    if (size <= 0) {
+      throw new Error("senior_proof file is required");
+    }
+
+    if (size > SENIOR_PROOF_MAX_BYTES) {
+      throw new Error("Age proof file must be 5MB or smaller");
+    }
+
+    const ext = getExtension(filename);
+    const extOk = SENIOR_PROOF_EXTENSIONS.includes(ext);
+    const mimeOk =
+      !mime ||
+      SENIOR_PROOF_MIME_TYPES.includes(mime) ||
+      mime === "application/octet-stream";
+
+    if (!extOk && !mimeOk) {
+      throw new Error("Age proof must be a PDF, JPG, or PNG file");
+    }
+
+    return file;
   },
 
   async checkout(payload: CheckoutPayload) {
@@ -120,6 +261,7 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
         ? payload.workshops.length
         : 0,
       client_amount_label: payload.amount_label,
+      has_dob: Boolean(payload.dob),
       key_id: maskId(process.env.RAZORPAY_KEY_ID, 12),
     });
 
@@ -155,6 +297,7 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
           tier_key: data.tier_key,
           membership: data.membership,
           workshops: data.workshops,
+          dob: data.dob,
           amount_label: pricing.amount_label,
           amount: pricing.amount,
           currency: pricing.currency,
@@ -228,6 +371,119 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
       return response;
     } catch (error) {
       paymentError(strapi, "checkout.failed", error, {
+        email: payload.email,
+        tier_key: payload.tier_key,
+      });
+      throw error;
+    }
+  },
+
+  async seniorRegister(payload: CheckoutPayload, uploadedFile: unknown) {
+    paymentLog(strapi, "info", "senior_register.received", {
+      email: payload.email,
+      tier_key: payload.tier_key,
+      membership: payload.membership,
+      has_dob: Boolean(payload.dob),
+      has_proof: Boolean(uploadedFile),
+    });
+
+    try {
+      const data = this.validateCheckoutPayload(payload);
+      if (!data.dob) {
+        throw new Error("dob is required");
+      }
+
+      const age = calculateAge(data.dob);
+      if (age <= 70) {
+        throw new Error(
+          "Senior free registration requires age greater than 70"
+        );
+      }
+
+      const file = this.validateSeniorProofFile(
+        normalizeUploadFile(uploadedFile) as {
+          name?: string;
+          originalFilename?: string;
+          type?: string;
+          mime?: string;
+          size?: number;
+        }
+      );
+
+      // Resolve currency from CMS pricing without charging
+      const pricing = await calculatePricing(strapi, {
+        tier_key: data.tier_key,
+        membership: data.membership,
+        workshops: data.workshops,
+      });
+
+      const uploaded = await strapi.plugin("upload").service("upload").upload({
+        data: {
+          fileInfo: {
+            name:
+              (file as { name?: string; originalFilename?: string }).name ||
+              (file as { originalFilename?: string }).originalFilename ||
+              "senior-proof",
+            alternativeText: `Age proof for ${data.name}`,
+            caption: `Senior registration age proof (${data.dob})`,
+          },
+        },
+        files: file,
+      });
+
+      const media = Array.isArray(uploaded) ? uploaded[0] : uploaded;
+      if (!media?.id) {
+        throw new Error("Failed to upload age proof file");
+      }
+
+      const registration = await strapi.documents(UID).create({
+        data: {
+          name: data.name,
+          email: data.email,
+          phone: data.phone,
+          institution: data.institution,
+          city: data.city,
+          state: data.state,
+          iap_number: data.iap_number,
+          medical_council_number: data.medical_council_number,
+          designation: data.designation,
+          tier_key: data.tier_key,
+          membership: data.membership,
+          workshops: data.workshops,
+          dob: data.dob,
+          senior_proof: media.id,
+          amount_label: "Free",
+          amount: 0,
+          currency: pricing.currency,
+          payment_status: "paid",
+          payment_details: {
+            verified_at: new Date().toISOString(),
+            source: "senior-register",
+            age,
+            free_senior: true,
+          } as unknown as Record<string, string>,
+        },
+        status: "published",
+      });
+
+      paymentLog(strapi, "info", "senior_register.success", {
+        registration_id: registration.documentId,
+        email: data.email,
+        age,
+        payment_status: "paid",
+        amount: 0,
+      });
+
+      return {
+        success: true,
+        message: "Senior registration completed successfully",
+        registration_id: registration.documentId,
+        payment_status: "paid",
+        amount: 0,
+        amount_label: "Free",
+      };
+    } catch (error) {
+      paymentError(strapi, "senior_register.failed", error, {
         email: payload.email,
         tier_key: payload.tier_key,
       });

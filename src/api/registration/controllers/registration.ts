@@ -38,6 +38,31 @@ export default factories.createCoreController(
       }
     },
 
+    async seniorRegister(ctx) {
+      paymentLog(strapi, "info", "http.senior_register", {
+        ip: ctx.request.ip,
+        method: ctx.request.method,
+        path: ctx.request.path,
+      });
+
+      try {
+        const body = (ctx.request.body ?? {}) as Record<string, unknown>;
+        const files = (ctx.request.files ?? {}) as Record<string, unknown>;
+        const result = await strapi
+          .service("api::registration.registration")
+          .seniorRegister(body, files.senior_proof);
+
+        ctx.body = result;
+      } catch (error) {
+        paymentError(strapi, "http.senior_register_error", error);
+        ctx.status = 400;
+        ctx.body = {
+          success: false,
+          message: describeError(error) || "Senior registration failed",
+        };
+      }
+    },
+
     async verifyPayment(ctx) {
       paymentLog(strapi, "info", "http.verify", {
         ip: ctx.request.ip,

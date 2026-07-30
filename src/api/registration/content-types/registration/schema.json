@@ -85,6 +85,15 @@
     },
     "payment_details": {
       "type": "json"
+    },
+    "dob": {
+      "type": "date"
+    },
+    "senior_proof": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": ["images", "files"]
     }
   }
 }

@@ -16,6 +16,16 @@ export default {
     },
     {
       method: "POST",
+      path: "/registrations/senior-register",
+      handler: "api::registration.registration.seniorRegister",
+      config: {
+        auth: false,
+        policies: [],
+        middlewares: [],
+      },
+    },
+    {
+      method: "POST",
       path: "/registrations/verify-payment",
       handler: "api::registration.registration.verifyPayment",
       config: {

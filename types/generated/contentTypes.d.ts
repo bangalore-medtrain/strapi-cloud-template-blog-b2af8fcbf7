@@ -764,6 +764,7 @@ export interface ApiRegistrationRegistration
     designation: Schema.Attribute.Enumeration<
       ['Member', 'Non-Member', 'Workshop Delegate']
     >;
+    dob: Schema.Attribute.Date;
     email: Schema.Attribute.Email & Schema.Attribute.Required;
     iap_number: Schema.Attribute.String;
     institution: Schema.Attribute.String;
@@ -786,6 +787,7 @@ export interface ApiRegistrationRegistration
     razorpay_order_id: Schema.Attribute.String;
     razorpay_payment_id: Schema.Attribute.String;
     razorpay_signature: Schema.Attribute.String;
+    senior_proof: Schema.Attribute.Media<'images' | 'files'>;
     state: Schema.Attribute.String;
     tier_key: Schema.Attribute.Enumeration<
       [
