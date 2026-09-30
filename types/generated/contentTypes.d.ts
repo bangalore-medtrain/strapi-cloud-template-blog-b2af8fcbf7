@@ -631,6 +631,88 @@ export interface ApiCategoryCategory extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiCertificateRecipientCertificateRecipient
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'certificate_recipients';
+  info: {
+    description: 'People allowed to download a certificate by entering their email';
+    displayName: 'Certificate Recipient';
+    pluralName: 'certificate-recipients';
+    singularName: 'certificate-recipient';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    download_count: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
+    email: Schema.Attribute.Email &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    last_downloaded_at: Schema.Attribute.DateTime;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::certificate-recipient.certificate-recipient'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String & Schema.Attribute.Required;
+    phone: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiCertificateSettingCertificateSetting
+  extends Struct.SingleTypeSchema {
+  collectionName: 'certificate_settings';
+  info: {
+    description: 'Certificate template and where the recipient name is printed. name_y is measured from the bottom of the upright page (PDF points, or pixels for image templates). With center_name on, the name is centered on name_x (or the page center if name_x is empty); with it off, name_x is the left edge. template_rotation turns a sideways image template upright (rotate_left = 90 degrees counter-clockwise). template_url (full https link to a PDF/PNG/JPG) is used instead of the uploaded template when filled. name_max_width shrinks long names to fit (default 85% of page width).';
+    displayName: 'Certificate Setting';
+    pluralName: 'certificate-settings';
+    singularName: 'certificate-setting';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    center_name: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    enabled: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    font: Schema.Attribute.Enumeration<
+      ['Times-Bold', 'Helvetica-Bold', 'Courier-Bold']
+    > &
+      Schema.Attribute.DefaultTo<'Times-Bold'>;
+    font_color: Schema.Attribute.String & Schema.Attribute.DefaultTo<'#000000'>;
+    font_size: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<32>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::certificate-setting.certificate-setting'
+    > &
+      Schema.Attribute.Private;
+    name_max_width: Schema.Attribute.Decimal;
+    name_x: Schema.Attribute.Decimal;
+    name_y: Schema.Attribute.Decimal & Schema.Attribute.DefaultTo<400>;
+    publishedAt: Schema.Attribute.DateTime;
+    template: Schema.Attribute.Media<'images' | 'files'>;
+    template_rotation: Schema.Attribute.Enumeration<
+      ['none', 'rotate_left', 'rotate_right', 'upside_down']
+    > &
+      Schema.Attribute.DefaultTo<'none'>;
+    template_url: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiGlobalGlobal extends Struct.SingleTypeSchema {
   collectionName: 'globals';
   info: {
@@ -1355,6 +1437,8 @@ declare module '@strapi/strapi' {
       'api::article.article': ApiArticleArticle;
       'api::author.author': ApiAuthorAuthor;
       'api::category.category': ApiCategoryCategory;
+      'api::certificate-recipient.certificate-recipient': ApiCertificateRecipientCertificateRecipient;
+      'api::certificate-setting.certificate-setting': ApiCertificateSettingCertificateSetting;
       'api::global.global': ApiGlobalGlobal;
       'api::headerlogo.headerlogo': ApiHeaderlogoHeaderlogo;
       'api::registration-pricing.registration-pricing': ApiRegistrationPricingRegistrationPricing;

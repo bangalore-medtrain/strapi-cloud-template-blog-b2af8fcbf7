@@ -1,0 +1,61 @@
+{
+  "kind": "singleType",
+  "collectionName": "certificate_settings",
+  "info": {
+    "singularName": "certificate-setting",
+    "pluralName": "certificate-settings",
+    "displayName": "Certificate Setting",
+    "description": "Certificate template and where the recipient name is printed. name_y is measured from the bottom of the upright page (PDF points, or pixels for image templates). With center_name on, the name is centered on name_x (or the page center if name_x is empty); with it off, name_x is the left edge. template_rotation turns a sideways image template upright (rotate_left = 90 degrees counter-clockwise). template_url (full https link to a PDF/PNG/JPG) is used instead of the uploaded template when filled. name_max_width shrinks long names to fit (default 85% of page width)."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "template": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": ["images", "files"]
+    },
+    "template_url": {
+      "type": "string"
+    },
+    "name_max_width": {
+      "type": "decimal"
+    },
+    "template_rotation": {
+      "type": "enumeration",
+      "enum": ["none", "rotate_left", "rotate_right", "upside_down"],
+      "default": "none"
+    },
+    "name_y": {
+      "type": "decimal",
+      "default": 400
+    },
+    "name_x": {
+      "type": "decimal"
+    },
+    "center_name": {
+      "type": "boolean",
+      "default": true
+    },
+    "font_size": {
+      "type": "integer",
+      "default": 32
+    },
+    "font": {
+      "type": "enumeration",
+      "enum": ["Times-Bold", "Helvetica-Bold", "Courier-Bold"],
+      "default": "Times-Bold"
+    },
+    "font_color": {
+      "type": "string",
+      "default": "#000000"
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    }
+  }
+}

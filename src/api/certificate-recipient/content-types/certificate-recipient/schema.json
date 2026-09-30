@@ -1,0 +1,35 @@
+{
+  "kind": "collectionType",
+  "collectionName": "certificate_recipients",
+  "info": {
+    "singularName": "certificate-recipient",
+    "pluralName": "certificate-recipients",
+    "displayName": "Certificate Recipient",
+    "description": "People allowed to download a certificate by entering their email"
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "name": {
+      "type": "string",
+      "required": true
+    },
+    "email": {
+      "type": "email",
+      "required": true,
+      "unique": true
+    },
+    "phone": {
+      "type": "string"
+    },
+    "download_count": {
+      "type": "integer",
+      "default": 0
+    },
+    "last_downloaded_at": {
+      "type": "datetime"
+    }
+  }
+}

@@ -37,19 +37,21 @@ Dr Example,example@email.com,9876543210,AIIMS,Delhi,Delhi,IAP123,MCN123,Member,c
 
 function parseArgs(argv) {
   const args = {
-    file: "",
+    files: [],
     token: process.env.STRAPI_IMPORT_TOKEN || "",
     url: process.env.STRAPI_URL || "http://localhost:1337",
     dryRun: false,
     amountInRupees: false,
     printTemplate: false,
+    deleteAll: false,
+    dedupe: false,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const next = argv[i + 1];
-    if (arg === "--file" && next) {
-      args.file = next;
+    if ((arg === "--file" || arg === "--files") && next) {
+      args.files.push(next);
       i += 1;
     } else if (arg === "--token" && next) {
       args.token = next;
@@ -63,6 +65,10 @@ function parseArgs(argv) {
       args.amountInRupees = true;
     } else if (arg === "--print-template") {
       args.printTemplate = true;
+    } else if (arg === "--delete-all") {
+      args.deleteAll = true;
+    } else if (arg === "--dedupe") {
+      args.dedupe = true;
     }
   }
 
@@ -97,6 +103,23 @@ function mapRowKeys(row) {
 
 function mapTierKey(value) {
   const raw = normalizeKey(value);
+  if (!raw) return "";
+
+  if (raw.includes("international") && raw.includes("accompanying")) {
+    return "international-accompanying";
+  }
+  if (raw.includes("accompanying")) return "accompanying";
+  if (raw.includes("international")) return "international";
+  // "Pre Conference Workshop + Conference" — keep as conference
+  if (
+    raw === "pre_conference_workshop_conference" ||
+    raw.endsWith("workshop_conference")
+  ) {
+    return "conference";
+  }
+  if (raw.includes("workshop")) return "workshops";
+  if (raw.includes("conference")) return "conference";
+
   const aliases = {
     conference: "conference",
     conference_registration: "conference",
@@ -147,20 +170,39 @@ function mapPaymentStatus(value) {
 function parseWorkshops(value) {
   if (!value) return [];
   const trimmed = value.trim();
+  let items = [];
   if (trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed);
       if (Array.isArray(parsed)) {
-        return parsed.map((item) => String(item).trim()).filter(Boolean);
+        items = parsed.map((item) => String(item).trim()).filter(Boolean);
       }
     } catch {
-      // fall through to comma split
+      items = [];
     }
   }
-  return trimmed
-    .split(/[,;|]/)
-    .map((item) => item.trim())
-    .filter(Boolean);
+  if (items.length === 0) {
+    items = trimmed
+      .split(/[,;|]/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+
+  return items.filter((item) => {
+    const n = normalizeKey(item);
+    if (!n) return false;
+    if (VALID_TIER_KEYS.includes(n)) return false;
+    if (
+      [
+        "conference_registration",
+        "pre_conference_workshop_conference",
+        "international_accompanying_person",
+      ].includes(n)
+    ) {
+      return false;
+    }
+    return true;
+  });
 }
 
 function parseDob(value) {
@@ -188,14 +230,23 @@ function parseDob(value) {
   throw new Error(`Invalid dob: ${value}`);
 }
 
-function parseAmount(value, amountInRupees) {
-  if (!value) return 0;
-  const cleaned = value.replace(/[₹$,\s]/g, "");
+function parseNumber(value) {
+  if (!value) return null;
+  const cleaned = String(value).replace(/[^0-9.]/g, "");
+  if (!cleaned) return null;
   const number = Number(cleaned);
-  if (Number.isNaN(number)) {
-    throw new Error(`Invalid amount: ${value}`);
+  return Number.isNaN(number) ? null : number;
+}
+
+function parseAmount(rawAmount, amountLabel, amountInRupees) {
+  const fromLabel = parseNumber(amountLabel);
+  if (fromLabel != null && fromLabel > 0) {
+    return Math.round(fromLabel * 100);
   }
-  if (amountInRupees) {
+
+  const number = parseNumber(rawAmount);
+  if (number == null) return 0;
+  if (amountInRupees || number < 10000) {
     return Math.round(number * 100);
   }
   return Math.round(number);
@@ -238,6 +289,7 @@ function toRegistration(row, options) {
   const workshops = parseWorkshops(pick(row, ["workshops", "workshop"]));
   const amount = parseAmount(
     pick(row, ["amount", "paid_amount", "fee"]),
+    pick(row, ["amount_label", "amount_display"]),
     options.amountInRupees
   );
   const dob = parseDob(pick(row, ["dob", "date_of_birth", "birth_date"]));
@@ -251,7 +303,12 @@ function toRegistration(row, options) {
     state: pick(row, ["state"]) || undefined,
     iap_number: pick(row, ["iap_number", "iap", "iap_no"]) || undefined,
     medical_council_number:
-      pick(row, ["medical_council_number", "mci_number", "mcn"]) || undefined,
+      pick(row, [
+        "medical_council_number",
+        "medical_council_no",
+        "mci_number",
+        "mcn",
+      ]) || undefined,
     designation: designation || undefined,
     tier_key,
     membership: membership || undefined,
@@ -268,6 +325,119 @@ function toRegistration(row, options) {
   return Object.fromEntries(
     Object.entries(data).filter(([, value]) => value !== undefined && value !== "")
   );
+}
+
+function scoreRegistration(data, sourceIndex) {
+  const statusScore = {
+    paid: 4,
+    pending: 2,
+    failed: 1,
+    cancelled: 0,
+  }[data.payment_status] || 0;
+  const completeness =
+    (data.razorpay_payment_id ? 2 : 0) +
+    (data.razorpay_order_id ? 1 : 0) +
+    (data.dob ? 1 : 0);
+  return statusScore * 100 + completeness * 10 + sourceIndex;
+}
+
+function dedupeRegistrations(items) {
+  const byPayment = new Map();
+  for (const item of items) {
+    const paymentId = item.data.razorpay_payment_id;
+    if (!paymentId) continue;
+    const existing = byPayment.get(paymentId);
+    if (!existing || item.score > existing.score) {
+      byPayment.set(paymentId, item);
+    }
+  }
+
+  const byEmailTier = new Map();
+  for (const item of items) {
+    const paymentId = item.data.razorpay_payment_id;
+    if (paymentId && byPayment.get(paymentId) !== item) continue;
+
+    const key = `${String(item.data.email).toLowerCase()}|${item.data.tier_key}`;
+    const existing = byEmailTier.get(key);
+    if (!existing || item.score > existing.score) {
+      byEmailTier.set(key, item);
+    }
+  }
+
+  return [...byEmailTier.values()].sort((a, b) => a.sourceIndex - b.sourceIndex);
+}
+
+async function authHeaders(token) {
+  return {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+  };
+}
+
+async function listRegistrations(baseUrl, token, status) {
+  const entries = [];
+  let page = 1;
+  while (true) {
+    const url = new URL(`${baseUrl}${UID_PATH}`);
+    url.searchParams.set("pagination[page]", String(page));
+    url.searchParams.set("pagination[pageSize]", "100");
+    if (status) url.searchParams.set("status", status);
+
+    const res = await fetch(url, { headers: await authHeaders(token) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(
+        body?.error?.message || body?.message || `Failed to list registrations (${res.status})`
+      );
+    }
+
+    const data = Array.isArray(body.data) ? body.data : [];
+    entries.push(...data);
+
+    const pageCount = body.meta?.pagination?.pageCount || 1;
+    if (page >= pageCount) break;
+    page += 1;
+  }
+  return entries;
+}
+
+async function deleteAllRegistrations(baseUrl, token) {
+  const published = await listRegistrations(baseUrl, token, "published");
+  let drafts = [];
+  try {
+    drafts = await listRegistrations(baseUrl, token, "draft");
+  } catch {
+    drafts = [];
+  }
+
+  const seen = new Set();
+  const all = [...published, ...drafts].filter((entry) => {
+    const id = entry.documentId || entry.id;
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+
+  console.log(`Deleting ${all.length} existing registration(s)...`);
+  let deleted = 0;
+  for (const entry of all) {
+    const id = entry.documentId || entry.id;
+    const res = await fetch(`${baseUrl}${UID_PATH}/${id}`, {
+      method: "DELETE",
+      headers: await authHeaders(token),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(
+        body?.error?.message || body?.message || `Failed to delete ${id} (${res.status})`
+      );
+    }
+    deleted += 1;
+    if (deleted % 25 === 0) {
+      console.log(`Deleted ${deleted}/${all.length}`);
+    }
+  }
+  console.log(`Deleted ${deleted} registration(s).\n`);
 }
 
 async function createRegistration(baseUrl, token, data) {
@@ -300,15 +470,9 @@ async function main() {
     return;
   }
 
-  if (!args.file) {
+  if (args.files.length === 0) {
     console.error("Missing --file path/to/registrations.csv");
     console.error("Run with --print-template to see the expected CSV headers.");
-    process.exit(1);
-  }
-
-  const filePath = path.resolve(args.file);
-  if (!fs.existsSync(filePath)) {
-    console.error(`File not found: ${filePath}`);
     process.exit(1);
   }
 
@@ -318,16 +482,60 @@ async function main() {
     process.exit(1);
   }
 
-  const csv = fs.readFileSync(filePath, "utf8");
-  const rows = parse(csv, {
-    columns: true,
-    skip_empty_lines: true,
-    trim: true,
-    relax_column_count: true,
-    bom: true,
-  }).map(mapRowKeys);
+  if (args.deleteAll) {
+    if (args.dryRun) {
+      console.log("Dry run — would delete all existing registrations first.\n");
+    } else {
+      await deleteAllRegistrations(args.url, args.token);
+    }
+  }
 
-  console.log(`Read ${rows.length} row(s) from ${filePath}`);
+  const mapped = [];
+  for (let sourceIndex = 0; sourceIndex < args.files.length; sourceIndex += 1) {
+    const filePath = path.resolve(args.files[sourceIndex]);
+    if (!fs.existsSync(filePath)) {
+      console.error(`File not found: ${filePath}`);
+      process.exit(1);
+    }
+
+    const csv = fs.readFileSync(filePath, "utf8");
+    const rows = parse(csv, {
+      columns: true,
+      skip_empty_lines: true,
+      trim: true,
+      relax_column_count: true,
+      bom: true,
+    }).map(mapRowKeys);
+
+    console.log(`Read ${rows.length} row(s) from ${filePath}`);
+
+    for (let i = 0; i < rows.length; i += 1) {
+      const line = i + 2;
+      try {
+        const data = toRegistration(rows[i], {
+          amountInRupees: args.amountInRupees,
+        });
+        mapped.push({
+          data,
+          sourceIndex,
+          file: path.basename(filePath),
+          line,
+          score: scoreRegistration(data, sourceIndex),
+        });
+      } catch (error) {
+        console.error(`FAIL ${path.basename(filePath)} line ${line}  ${error.message}`);
+        process.exitCode = 1;
+      }
+    }
+  }
+
+  const items = args.dedupe ? dedupeRegistrations(mapped) : mapped;
+  if (args.dedupe) {
+    console.log(
+      `Deduped ${mapped.length} mapped row(s) down to ${items.length} unique email+tier registration(s).`
+    );
+  }
+
   if (args.dryRun) {
     console.log("Dry run — nothing will be written to Strapi.\n");
   }
@@ -335,25 +543,22 @@ async function main() {
   let ok = 0;
   let failed = 0;
 
-  for (let i = 0; i < rows.length; i += 1) {
-    const line = i + 2;
+  for (const item of items) {
     try {
-      const data = toRegistration(rows[i], {
-        amountInRupees: args.amountInRupees,
-      });
-
       if (args.dryRun) {
-        console.log(`OK  line ${line}  ${data.email}  ${data.tier_key}  ${data.payment_status}`);
+        console.log(
+          `OK  ${item.file}:${item.line}  ${item.data.email}  ${item.data.tier_key}  ${item.data.payment_status}`
+        );
         ok += 1;
         continue;
       }
 
-      await createRegistration(args.url, args.token, data);
-      console.log(`OK  line ${line}  ${data.email}`);
+      await createRegistration(args.url, args.token, item.data);
+      console.log(`OK  ${item.data.email}  ${item.data.tier_key}  ${item.data.payment_status}`);
       ok += 1;
     } catch (error) {
       failed += 1;
-      console.error(`FAIL line ${line}  ${error.message}`);
+      console.error(`FAIL ${item.file}:${item.line}  ${error.message}`);
     }
   }
 
