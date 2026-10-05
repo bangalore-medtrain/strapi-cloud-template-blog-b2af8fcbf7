@@ -1,0 +1,74 @@
+{
+  "kind": "collectionType",
+  "collectionName": "certificate_templates",
+  "info": {
+    "singularName": "certificate-template",
+    "pluralName": "certificate-templates",
+    "displayName": "Certificate Template",
+    "description": "One certificate design (faculty, delegate, participation, workshop-1 ...). key is used by the importer and the download API. template_url is a full https link to a PDF/PNG/JPG. name_y is measured from the bottom of the upright page (pixels for image templates). With center_name on, the name is centered on name_x (or the page center if name_x is empty); with it off, name_x is the left edge. name_max_width shrinks long names to fit (default 85% of page width)."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "key": {
+      "type": "uid",
+      "required": true
+    },
+    "title": {
+      "type": "string",
+      "required": true
+    },
+    "template_url": {
+      "type": "string",
+      "required": true
+    },
+    "sort_order": {
+      "type": "integer",
+      "default": 0
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "template_rotation": {
+      "type": "enumeration",
+      "enum": ["none", "rotate_left", "rotate_right", "upside_down"],
+      "default": "none"
+    },
+    "name_y": {
+      "type": "decimal",
+      "default": 400
+    },
+    "name_x": {
+      "type": "decimal"
+    },
+    "center_name": {
+      "type": "boolean",
+      "default": true
+    },
+    "name_max_width": {
+      "type": "decimal"
+    },
+    "font_size": {
+      "type": "integer",
+      "default": 32
+    },
+    "font": {
+      "type": "enumeration",
+      "enum": ["Times-Bold", "Helvetica-Bold", "Courier-Bold"],
+      "default": "Times-Bold"
+    },
+    "font_color": {
+      "type": "string",
+      "default": "#000000"
+    },
+    "recipients": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::certificate-recipient.certificate-recipient",
+      "mappedBy": "certificate_templates"
+    }
+  }
+}

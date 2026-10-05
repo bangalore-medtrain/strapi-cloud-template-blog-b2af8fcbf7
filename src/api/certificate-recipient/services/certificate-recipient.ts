@@ -36,10 +36,18 @@ export class CertificateError extends Error {
   }
 }
 
+const FALLBACK_KEY = "certificate";
+
 type TemplateMedia = {
   url?: string;
   mime?: string;
   ext?: string;
+};
+
+type CertificateOption = {
+  key: string;
+  title: string;
+  layout: Record<string, unknown>;
 };
 
 export function normalizeEmail(value: unknown): string {
@@ -204,7 +212,7 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
     return pdf.save();
   },
 
-  async generateForEmail(rawEmail: unknown) {
+  async findRecipient(rawEmail: unknown) {
     const email = normalizeEmail(rawEmail);
     if (!email || !EMAIL_PATTERN.test(email)) {
       throw new CertificateError("Please enter a valid email address", 400);
@@ -212,42 +220,88 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
 
     const recipient = await strapi.documents(UID).findFirst({
       filters: { email: { $eqi: email } },
+      populate: ["certificate_templates"],
     });
     if (!recipient) {
       throw new CertificateError("No certificate found for this email", 404);
     }
+    return { email, recipient: recipient as unknown as Record<string, unknown> };
+  },
 
+  async loadFallbackSetting() {
     const setting = await strapi.documents(SETTING_UID).findFirst({
       populate: ["template"],
     });
-    if (!setting || setting.enabled === false) {
+    if (!setting || setting.enabled === false) return null;
+    return setting as unknown as Record<string, unknown>;
+  },
+
+  // Recipients with no linked templates get the single Certificate Setting template
+  async resolveCertificates(recipient: Record<string, unknown>): Promise<CertificateOption[]> {
+    const linked = (recipient.certificate_templates ?? []) as Record<string, unknown>[];
+    if (linked.length > 0) {
+      const enabled = linked
+        .filter((t) => t.enabled !== false)
+        .sort(
+          (a, b) =>
+            toNumber(a.sort_order, 0) - toNumber(b.sort_order, 0) ||
+            String(a.title ?? "").localeCompare(String(b.title ?? ""))
+        )
+        .map((t) => ({ key: String(t.key), title: String(t.title ?? t.key), layout: t }));
+      if (enabled.length === 0) {
+        throw new CertificateError("Certificate download is not available right now", 503);
+      }
+      return enabled;
+    }
+
+    const setting = await this.loadFallbackSetting();
+    if (!setting) {
       throw new CertificateError("Certificate download is not available right now", 503);
+    }
+    return [{ key: FALLBACK_KEY, title: "Certificate", layout: setting }];
+  },
+
+  async lookupForEmail(rawEmail: unknown) {
+    const { recipient } = await this.findRecipient(rawEmail);
+    const certificates: CertificateOption[] = await this.resolveCertificates(recipient);
+    return {
+      name: String(recipient.name ?? "").trim(),
+      certificates: certificates.map(({ key, title }) => ({ key, title })),
+    };
+  },
+
+  async generateForEmail(rawEmail: unknown, rawKey?: unknown) {
+    const { email, recipient } = await this.findRecipient(rawEmail);
+    const certificates: CertificateOption[] = await this.resolveCertificates(recipient);
+    const key = typeof rawKey === "string" ? rawKey.trim() : "";
+
+    if (!key && certificates.length > 1) {
+      throw new CertificateError("Please choose a certificate", 400);
+    }
+    const chosen = key ? certificates.find((c) => c.key === key) : certificates[0];
+    if (!chosen) {
+      throw new CertificateError("This certificate is not available for this email", 404);
     }
 
     const name = String(recipient.name ?? "").trim();
-    const bytes = await this.renderCertificate(
-      name,
-      setting as unknown as Record<string, unknown>
-    );
+    const bytes = await this.renderCertificate(name, chosen.layout);
 
+    const documentId = String(recipient.documentId);
     await strapi.documents(UID).update({
-      documentId: recipient.documentId,
+      documentId,
       data: {
-        download_count: (recipient.download_count ?? 0) + 1,
+        download_count: toNumber(recipient.download_count, 0) + 1,
         last_downloaded_at: new Date().toISOString(),
       },
     });
 
     strapi.log.info(
-      `[certificate][download] ${JSON.stringify({
-        email,
-        documentId: recipient.documentId,
-      })}`
+      `[certificate][download] ${JSON.stringify({ email, documentId, certificate: chosen.key })}`
     );
 
     return {
       bytes,
-      filename: `PAAICON-Certificate-${toFileSafe(name)}.pdf`,
+      filename: `PAAICON-${toFileSafe(chosen.title)}-${toFileSafe(name)}.pdf`,
     };
   },
 }));

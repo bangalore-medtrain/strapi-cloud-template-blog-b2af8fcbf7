@@ -45,6 +45,7 @@ function parseArgs(argv) {
     printTemplate: false,
     deleteAll: false,
     dedupe: false,
+    skipExisting: false,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -69,6 +70,8 @@ function parseArgs(argv) {
       args.deleteAll = true;
     } else if (arg === "--dedupe") {
       args.dedupe = true;
+    } else if (arg === "--skip-existing") {
+      args.skipExisting = true;
     }
   }
 
@@ -401,7 +404,7 @@ async function listRegistrations(baseUrl, token, status) {
   return entries;
 }
 
-async function deleteAllRegistrations(baseUrl, token) {
+async function listAllRegistrations(baseUrl, token) {
   const published = await listRegistrations(baseUrl, token, "published");
   let drafts = [];
   try {
@@ -411,12 +414,32 @@ async function deleteAllRegistrations(baseUrl, token) {
   }
 
   const seen = new Set();
-  const all = [...published, ...drafts].filter((entry) => {
+  return [...published, ...drafts].filter((entry) => {
     const id = entry.documentId || entry.id;
     if (!id || seen.has(id)) return false;
     seen.add(id);
     return true;
   });
+}
+
+function registrationKeys(data) {
+  if (data.razorpay_payment_id) return [`pay:${data.razorpay_payment_id}`];
+  if (data.razorpay_order_id) return [`order:${data.razorpay_order_id}`];
+  return [`email:${String(data.email || "").toLowerCase()}|${data.tier_key}`];
+}
+
+function buildExistingKeySet(entries) {
+  const keys = new Set();
+  for (const entry of entries) {
+    if (entry.razorpay_payment_id) keys.add(`pay:${entry.razorpay_payment_id}`);
+    if (entry.razorpay_order_id) keys.add(`order:${entry.razorpay_order_id}`);
+    keys.add(`email:${String(entry.email || "").toLowerCase()}|${entry.tier_key}`);
+  }
+  return keys;
+}
+
+async function deleteAllRegistrations(baseUrl, token) {
+  const all = await listAllRegistrations(baseUrl, token);
 
   console.log(`Deleting ${all.length} existing registration(s)...`);
   let deleted = 0;
@@ -529,10 +552,30 @@ async function main() {
     }
   }
 
-  const items = args.dedupe ? dedupeRegistrations(mapped) : mapped;
+  let items = args.dedupe ? dedupeRegistrations(mapped) : mapped;
   if (args.dedupe) {
     console.log(
       `Deduped ${mapped.length} mapped row(s) down to ${items.length} unique email+tier registration(s).`
+    );
+  }
+
+  if (args.skipExisting) {
+    if (!args.token) {
+      console.error("--skip-existing needs --token to read existing registrations.");
+      process.exit(1);
+    }
+    const existing = await listAllRegistrations(args.url, args.token);
+    const existingKeys = buildExistingKeySet(existing);
+    const before = items.length;
+    items = items.filter((item) => {
+      const found = registrationKeys(item.data).some((key) => existingKeys.has(key));
+      if (found) {
+        console.log(`SKIP ${item.file}:${item.line}  ${item.data.email}  already exists`);
+      }
+      return !found;
+    });
+    console.log(
+      `Found ${existing.length} existing registration(s); skipping ${before - items.length}, ${items.length} new.\n`
     );
   }
 

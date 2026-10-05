@@ -644,6 +644,11 @@ export interface ApiCertificateRecipientCertificateRecipient
     draftAndPublish: false;
   };
   attributes: {
+    category: Schema.Attribute.String;
+    certificate_templates: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::certificate-template.certificate-template'
+    >;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -707,6 +712,58 @@ export interface ApiCertificateSettingCertificateSetting
     > &
       Schema.Attribute.DefaultTo<'none'>;
     template_url: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiCertificateTemplateCertificateTemplate
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'certificate_templates';
+  info: {
+    description: 'One certificate design (faculty, delegate, participation, workshop-1 ...). key is used by the importer and the download API. template_url is a full https link to a PDF/PNG/JPG. name_y is measured from the bottom of the upright page (pixels for image templates). With center_name on, the name is centered on name_x (or the page center if name_x is empty); with it off, name_x is the left edge. name_max_width shrinks long names to fit (default 85% of page width).';
+    displayName: 'Certificate Template';
+    pluralName: 'certificate-templates';
+    singularName: 'certificate-template';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    center_name: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    enabled: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    font: Schema.Attribute.Enumeration<
+      ['Times-Bold', 'Helvetica-Bold', 'Courier-Bold']
+    > &
+      Schema.Attribute.DefaultTo<'Times-Bold'>;
+    font_color: Schema.Attribute.String & Schema.Attribute.DefaultTo<'#000000'>;
+    font_size: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<32>;
+    key: Schema.Attribute.UID & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::certificate-template.certificate-template'
+    > &
+      Schema.Attribute.Private;
+    name_max_width: Schema.Attribute.Decimal;
+    name_x: Schema.Attribute.Decimal;
+    name_y: Schema.Attribute.Decimal & Schema.Attribute.DefaultTo<400>;
+    publishedAt: Schema.Attribute.DateTime;
+    recipients: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::certificate-recipient.certificate-recipient'
+    >;
+    sort_order: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
+    template_rotation: Schema.Attribute.Enumeration<
+      ['none', 'rotate_left', 'rotate_right', 'upside_down']
+    > &
+      Schema.Attribute.DefaultTo<'none'>;
+    template_url: Schema.Attribute.String & Schema.Attribute.Required;
+    title: Schema.Attribute.String & Schema.Attribute.Required;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -1439,6 +1496,7 @@ declare module '@strapi/strapi' {
       'api::category.category': ApiCategoryCategory;
       'api::certificate-recipient.certificate-recipient': ApiCertificateRecipientCertificateRecipient;
       'api::certificate-setting.certificate-setting': ApiCertificateSettingCertificateSetting;
+      'api::certificate-template.certificate-template': ApiCertificateTemplateCertificateTemplate;
       'api::global.global': ApiGlobalGlobal;
       'api::headerlogo.headerlogo': ApiHeaderlogoHeaderlogo;
       'api::registration-pricing.registration-pricing': ApiRegistrationPricingRegistrationPricing;

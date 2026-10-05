@@ -24,6 +24,15 @@
     "phone": {
       "type": "string"
     },
+    "category": {
+      "type": "string"
+    },
+    "certificate_templates": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::certificate-template.certificate-template",
+      "inversedBy": "recipients"
+    },
     "download_count": {
       "type": "integer",
       "default": 0
